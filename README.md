@@ -1,6 +1,6 @@
 # Automated Invoice & AP Document Data Pipeline
 
-[![CI](https://github.com/twitterforplay/ap-invoice-data-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/twitterforplay/ap-invoice-data-pipeline/actions/workflows/ci.yml)
+[![CI](https://github.com/tanachot-patjamras/ap-invoice-data-pipeline/actions/workflows/ci.yml/badge.svg)](https://github.com/tanachot-patjamras/ap-invoice-data-pipeline/actions/workflows/ci.yml)
 ![Python](https://img.shields.io/badge/Python-3.12-3776AB?style=flat&logo=python&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?style=flat&logo=postgresql&logoColor=white)
 ![Pydantic](https://img.shields.io/badge/Pydantic-v2-E92063?style=flat&logo=pydantic&logoColor=white)
@@ -147,7 +147,7 @@ The pipeline is organized into four decoupled stages to guarantee **crash safety
 ### Option A: One-Command Docker Compose (Recommended)
 1. Clone the repository and launch **PostgreSQL 16 + Batch Pipeline + Streamlit Console**:
    ```bash
-   git clone https://github.com/twitterforplay/ap-invoice-data-pipeline.git
+   git clone https://github.com/tanachot-patjamras/ap-invoice-data-pipeline.git
    cd ap-invoice-data-pipeline
 
    docker compose up --build -d
