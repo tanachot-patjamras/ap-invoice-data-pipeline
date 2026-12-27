@@ -46,52 +46,7 @@ An end-to-end **Accounts Payable (AP) Document Ingestion, Financial Data Quality
 
 ## 2. System Architecture & Data Quality Policy
 
-```mermaid
-flowchart LR
-    subgraph SRC["1. Source Documents"]
-        G["generate_docs.py<br/>(Seed 42 · 80 Docs)"] --> IN["data/incoming/<br/>(PDF, JSON)"]
-    end
-
-    subgraph PIPE["2. Python Ingestion & DQ Engine (Per-File ACID)"]
-        GUARD{"Gate 1: File Guard<br/>(.pdf/.json, 0 < size <= 10MB)"}
-        HASH["Gate 2: Binary SHA-256<br/>+ Batch ANY(%s) Lookup"]
-        PARSE["Gate 3: src/parser.py<br/>(pdfplumber / JSON Decimal)"]
-        VAL{"Gate 4–5: Pure Multi-Error<br/>Business Validator"}
-    end
-
-    subgraph DB["3. PostgreSQL 16"]
-        RUNS[("pipeline_runs")]
-        VM[("vendor_master")]
-        RAW[("raw_documents")]
-        CLEAN[("clean_invoices")]
-        QUAR[("quarantine_errors")]
-    end
-
-    subgraph OUT["4. Archive & Monitoring"]
-        PDIR["data/processed/"]
-        DDIR["data/duplicates/"]
-        QDIR["data/quarantine/"]
-        UI["Streamlit Console<br/>(localhost:8501)"]
-    end
-
-    IN --> GUARD
-    GUARD -- "Fail (UNSUPPORTED_FILE)" --> QUAR
-    GUARD -- "Fail" --> QDIR
-    GUARD -- "Pass" --> HASH
-    HASH -- "Match (DUPLICATE_FILE)" --> QUAR
-    HASH -- "Match" --> DDIR
-    HASH -- "New" --> PARSE --> VAL
-    VM -.-> VAL
-    CLEAN -.-> VAL
-    VAL -- "Pass (Commit First)" --> RAW
-    VAL -- "Pass" --> CLEAN --> PDIR
-    VAL -- "Fail (Multi-Error Commit)" --> RAW
-    VAL -- "Fail" --> QUAR --> QDIR
-    PIPE --> RUNS
-    RUNS --> UI
-    CLEAN --> UI
-    QUAR --> UI
-```
+![System Architecture](docs/Architechture.jpeg)
 
 The pipeline is organized into four decoupled stages to guarantee **crash safety, idempotency, and audit lineage**:
 
@@ -216,7 +171,8 @@ pytest -v
 │   └── init.sql                 # PostgreSQL 16 schema, vendor_master seeds & CHECK/UNIQUE constraints
 ├── docs/
 │   ├── 1.png                    # Ingestion & Data Quality dashboard preview
-│   └── 2.png                    # Financial Impact & FinOps dashboard preview
+│   ├── 2.png                    # Financial Impact & FinOps dashboard preview
+│   └── Architechture.jpeg       # System architecture diagram
 ├── src/
 │   ├── config.py                # Typed env settings (DB, VAT rate, tolerance, SLA thresholds)
 │   ├── generate_docs.py         # Deterministic B2B Tax Invoice PDF & JSON generator (seed=42)
