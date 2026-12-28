@@ -46,14 +46,18 @@ An end-to-end **Accounts Payable (AP) Document Ingestion, Financial Data Quality
 
 ## 2. System Architecture & Data Quality Policy
 
-![System Architecture](docs/Architechture.jpeg)
+![AP Invoice System Architecture](docs/architecture.jpg)
 
-The pipeline is organized into four decoupled stages to guarantee **crash safety, idempotency, and audit lineage**:
+The pipeline is structured into **four decoupled stages** to guarantee **crash safety, 2-layer idempotency, and complete audit lineage**:
 
-1. **Deterministic Document Intake (`src/generate_docs.py` & Gate 1 File Guard):** Scans `data/incoming/` deterministically (ignoring dotfiles like `.gitkeep`) and rejects unsupported extensions, empty `0-byte` files, or files `> 10 MB` before hashing.
-2. **Batch-Scoped 2-Layer Deduplication (`src/repository.py` & Gate 2):** Instead of loading full historical tables into RAM, `repository.py` queries only candidate `SHA-256` hashes (`WHERE file_hash = ANY(%s)`) and candidate invoice numbers (`WHERE invoice_number = ANY(%s)`) for the active batch, updating in-memory sets immediately after each commit to prevent within-batch collisions.
-3. **Pure Multi-Error Validation Engine (`src/parser.py` & `src/validator.py`, Gates 3–5):** Extracts digital PDF text layers via `pdfplumber` and parses JSON with `Decimal`, then evaluates all completeness, referential, chronology, logical-duplicate, and VAT/total math rules in a single zero-I/O pass.
-4. **Crash-Safe Commit-Before-Move & Observability (`src/pipeline.py`, `app/dashboard.py`):** Each document commits inside an explicit per-file `psycopg` transaction (`with conn.transaction():`) **before** `shutil.move` archives the file with a collision-safe `<run_id[:8]>_` prefix. Structured JSON logs and SLA evaluations (`error_rate > 15%` or `avg_ms > 500 ms/file`) are persisted to `pipeline_runs` and rendered live in Streamlit.
+1. **Source Documents (`src/generate_docs.py`, `data/incoming/`):** Generates a deterministic 80-document B2B invoice batch (`seed=42`, PDF/JSON/CSV) into `data/incoming/` and scans files in deterministic order (ignoring dotfiles such as `.gitkeep`).
+2. **Python Ingestion & DQ Engine — Per-File ACID (`src/pipeline.py`, `src/parser.py`, `src/validator.py`, `src/repository.py`):**
+   - **Gate 1 (File Guard):** Rejects unsupported extensions (outside `.pdf`/`.json`), empty `0-byte` files, or files `> 10 MB` before hashing.
+   - **Gate 2 (Binary SHA-256 + Batch `ANY` Dedup):** Queries only candidate `SHA-256` hashes (`WHERE file_hash = ANY(%s)`) and candidate invoice numbers (`WHERE invoice_number = ANY(%s)`) for the active batch, updating in-memory sets immediately after each commit to prevent within-batch collisions.
+   - **Gate 3 (Parser):** Extracts digital PDF text layers via `pdfplumber` and parses JSON using `Decimal` (`parse_float=Decimal`).
+   - **Gates 4–5 (Pure Math & Business Validation):** Evaluates all completeness, date chronology, active vendor (`vendor_master`), logical duplicate `(vendor_id, invoice_number)`, and 7% VAT / total arithmetic (`±0.02 THB`) rules in a single zero-I/O pass, logging every violated rule on compound-error documents.
+3. **PostgreSQL 16 Storage (`db/init.sql`, `src/repository.py`):** Persists each document inside an explicit per-file ACID transaction (`with conn.transaction():`) across `raw_documents`, `clean_invoices`, `quarantine_errors`, `vendor_master`, and `pipeline_runs` **before** moving any file on disk.
+4. **Archive & Monitoring (`data/`, `app/dashboard.py`):** After DB commit, archives files with collision-safe `<run_id[:8]>_` prefixes into `data/processed/`, `data/quarantine/`, or `data/duplicates/`. Evaluates batch SLA thresholds (`error_rate > 15%` or `avg_ms > 500 ms/file`) and serves the live **Streamlit Console** (`http://localhost:8501`).
 
 ### Data Quality Rules Matrix (10 Error Codes)
 
@@ -172,7 +176,7 @@ pytest -v
 ├── docs/
 │   ├── 1.png                    # Ingestion & Data Quality dashboard preview
 │   ├── 2.png                    # Financial Impact & FinOps dashboard preview
-│   └── Architechture.jpeg       # System architecture diagram
+│   └── architecture.jpg         # 4-stage AP ingestion & data quality architecture diagram
 ├── src/
 │   ├── config.py                # Typed env settings (DB, VAT rate, tolerance, SLA thresholds)
 │   ├── generate_docs.py         # Deterministic B2B Tax Invoice PDF & JSON generator (seed=42)
